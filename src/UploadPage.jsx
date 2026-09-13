@@ -79,7 +79,7 @@ export default function UploadPage({ user, userProfile, activeSubject, getWeakTo
       formData.append('subject', activeSubject);
       formData.append('weakTopics', JSON.stringify(getWeakTopics()));
 
-      const res = await fetch('http://localhost:3001/api/upload', {
+      const res = await fetch('https://studyaid-backend.onrender.com/api/upload', {
         method: 'POST',
         body: formData,
       });

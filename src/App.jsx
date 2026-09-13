@@ -94,7 +94,7 @@ export default function App() {
     setAnswer('');
 
     try {
-      const res = await fetch('http://localhost:3001/api/ask', {
+      const res = await fetch('https://studyaid-backend.onrender.com/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
