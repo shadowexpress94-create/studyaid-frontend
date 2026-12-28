@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, addDoc, query, where, orderBy, onSnapshot, serverTimestamp, doc, getDoc, setDoc } from 'firebase/firestore';
 import { increment } from 'firebase/firestore';
@@ -18,7 +18,31 @@ const SUBJECTS = [
   { label: 'Other', emoji: '🌐' },
 ];
 
+const SHADOW_PREP_URL = 'https://shadow-prep.vercel.app';
+
+// Details sent by Shadow Prep's "Learn this on StudyAid" button.
+function readHandoff() {
+  const p = new URLSearchParams(window.location.search);
+  if (p.get('from') !== 'shadowprep' || !p.get('topic')) return null;
+  return {
+    cid: p.get('cid') || '',
+    course: (p.get('course') || '').slice(0, 120),
+    topic: p.get('topic').slice(0, 120),
+    score: p.get('score') || '',
+    missed: p.getAll('missed').slice(0, 3).map((q) => q.slice(0, 200)),
+  };
+}
+
+function handoffQuestion({ course, topic, score, missed }) {
+  let q = `Teach me "${topic}" from my course ${course}. I just scored ${score}% on a practice quiz.`;
+  if (missed.length) q += ` I got these wrong:\n- ${missed.join('\n- ')}`;
+  q += '\nExplain the idea simply, show a worked example, then tell me the common mistakes.';
+  return q;
+}
+
 export default function App() {
+  const [handoff] = useState(readHandoff);
+  const asked = useRef(false);
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [userProfile, setUserProfile] = useState(null);
@@ -87,8 +111,8 @@ export default function App() {
     await setDoc(subjectRef, { count: increment(1) }, { merge: true });
   };
 
-  const handleAsk = async () => {
-    if (!question.trim()) return;
+  const handleAsk = async (text = question, subject = activeSubject) => {
+    if (!text.trim()) return;
     setLoading(true);
     setError('');
     setAnswer('');
@@ -98,10 +122,10 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          question,
+          question: text,
           persona: userProfile?.persona || '',
           weakTopics: getWeakTopics(),
-          subject: activeSubject,
+          subject,
         }),
       });
 
@@ -109,7 +133,7 @@ export default function App() {
       const data = await res.json();
       setAnswer(data.answer);
 
-      await saveSession({ question, answer: data.answer, subject: activeSubject });
+      await saveSession({ question: text, answer: data.answer, subject });
 
     } catch (err) {
       console.error(err);
@@ -118,6 +142,18 @@ export default function App() {
       setLoading(false);
     }
   };
+
+  // Arriving from Shadow Prep: once signed in, start teaching straight away.
+  useEffect(() => {
+    if (!handoff || asked.current || authLoading || !user || showOnboarding) return;
+    asked.current = true;
+    const text = handoffQuestion(handoff);
+    setQuestion(text);
+    setActiveSubject('Other');
+    // Clear the address so a refresh does not ask again.
+    window.history.replaceState(null, '', window.location.pathname);
+    handleAsk(text, 'Other');
+  }, [handoff, authLoading, user, showOnboarding]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOnboardingComplete = async () => {
     const snap = await getDoc(doc(db, 'users', user.uid));
@@ -219,6 +255,20 @@ export default function App() {
             </p>
 
             <div className="w-full max-w-2xl">
+              {handoff && (
+                <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-2xl p-4">
+                  <p className="text-white/70 text-sm">
+                    From Shadow Prep: <b className="text-white">{handoff.topic}</b>
+                  </p>
+                  <a
+                    href={`${SHADOW_PREP_URL}/#/practice?${new URLSearchParams({ cid: handoff.cid, topic: handoff.topic })}`}
+                    className="bg-white text-black font-bold px-4 py-2 rounded-full text-sm text-center"
+                  >
+                    Test me again
+                  </a>
+                </div>
+              )}
+
               {/* Tabs */}
               <div className="flex items-center gap-2 bg-white/5 rounded-full p-1 w-fit mb-6">
                 <button
@@ -266,7 +316,7 @@ export default function App() {
                     className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white placeholder-white/30 resize-none focus:outline-none focus:border-white/30 mb-6"
                   />
                   <button
-                    onClick={handleAsk}
+                    onClick={() => handleAsk()}
                     disabled={loading || !question.trim()}
                     className="w-full bg-white text-black font-bold py-4 rounded-2xl flex items-center justify-center gap-2 disabled:bg-white/20 disabled:text-white/40 disabled:cursor-not-allowed hover:bg-white/90 transition"
                   >
