@@ -1,6 +1,9 @@
 import { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 
+// Backend address. Set VITE_API_URL in Vercel to change it.
+const API_URL = (import.meta.env.VITE_API_URL || 'https://studyaid-backend.onrender.com').replace(/\/+$/, '');
+
 const ACCEPTED_TYPES = [
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

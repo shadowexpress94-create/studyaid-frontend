@@ -9,6 +9,9 @@ import SettingsPage from './SettingsPage';
 import UploadPage from './UploadPage';
 import ReactMarkdown from 'react-markdown';
 
+// Backend address. Set VITE_API_URL in Vercel to change it.
+const API_URL = (import.meta.env.VITE_API_URL || 'https://studyaid-backend.onrender.com').replace(/\/+$/, '');
+
 const SUBJECTS = [
   { label: 'Sciences', emoji: '🧪' },
   { label: 'Mathematics', emoji: '📐' },
@@ -118,26 +121,37 @@ export default function App() {
     setAnswer('');
 
     try {
-      const res = await fetch('https://studyaid-backend.onrender.com/api/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: text,
-          persona: userProfile?.persona || '',
-          weakTopics: getWeakTopics(),
-          subject,
-        }),
-      });
+      const send = () =>
+        fetch('https://studyaid-backend.onrender.com/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: text,
+            persona: userProfile?.persona || '',
+            weakTopics: getWeakTopics(),
+            subject,
+          }),
+        });
 
-      if (!res.ok) throw new Error('Server error');
-      const data = await res.json();
+      let res;
+      try {
+        res = await send();
+        if (res.status >= 502) throw new Error('waking');
+      } catch {
+        // The free server may still be waking up, so wait and try once more.
+        await new Promise((done) => setTimeout(done, 8000));
+        res = await send();
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Server error (code ${res.status}). Please try again.`);
       setAnswer(data.answer);
 
-      await saveSession({ question: text, answer: data.answer, subject });
-
+      // A history problem should not hide an answer we already have.
+      saveSession({ question: text, answer: data.answer, subject }).catch(console.error);
     } catch (err) {
       console.error(err);
-      setError('Something went wrong reaching StudyAid. Is the backend running?');
+      setError(err instanceof TypeError ? 'Could not reach the StudyAid server. Check your connection and try again.' : err.message);
     } finally {
       setLoading(false);
     }
