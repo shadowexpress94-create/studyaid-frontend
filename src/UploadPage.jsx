@@ -1,8 +1,6 @@
 import { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 
-// The AI server now runs on this same site, under /api.
-const API_URL = '';
 
 const ACCEPTED_TYPES = [
   'application/pdf',
@@ -89,7 +87,7 @@ export default function UploadPage({ user, userProfile, activeSubject, getWeakTo
       formData.append('subject', activeSubject);
       formData.append('weakTopics', JSON.stringify(getWeakTopics()));
 
-      const res = await fetch('https://studyaid-backend.onrender.com/api/upload', {
+      const res = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });

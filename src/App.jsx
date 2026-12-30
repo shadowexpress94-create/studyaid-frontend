@@ -9,8 +9,6 @@ import SettingsPage from './SettingsPage';
 import UploadPage from './UploadPage';
 import ReactMarkdown from 'react-markdown';
 
-// The AI server now runs on this same site, under /api.
-const API_URL = '';
 
 const SUBJECTS = [
   { label: 'Sciences', emoji: '🧪' },
@@ -122,7 +120,7 @@ export default function App() {
 
     try {
       const send = () =>
-        fetch('https://studyaid-backend.onrender.com/api/ask', {
+        fetch('/api/ask', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
