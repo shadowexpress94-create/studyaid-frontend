@@ -52,6 +52,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('type');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [shown, setShown] = useState(''); // the question shown above the answer
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [activeSubject, setActiveSubject] = useState('Sciences');
@@ -112,11 +113,15 @@ export default function App() {
     await setDoc(subjectRef, { count: increment(1) }, { merge: true });
   };
 
-  const handleAsk = async (text = question, subject = activeSubject) => {
+  const handleAsk = async (text = question, subject = activeSubject, label = text) => {
     if (!text.trim()) return;
     setLoading(true);
     setError('');
     setAnswer('');
+    setShown(label);
+    setQuestion('');
+    setActiveTab('type');
+    window.scrollTo(0, 0);
 
     try {
       const send = () =>
@@ -149,6 +154,7 @@ export default function App() {
       saveSession({ question: text, answer: data.answer, subject }).catch(console.error);
     } catch (err) {
       console.error(err);
+      setQuestion(label); // give the question back so it can be sent again
       setError(err instanceof TypeError ? 'Could not reach the StudyAid server. Check your connection and try again.' : err.message);
     } finally {
       setLoading(false);
@@ -160,11 +166,10 @@ export default function App() {
     if (!handoff || asked.current || authLoading || !user || showOnboarding) return;
     asked.current = true;
     const text = handoffQuestion(handoff);
-    setQuestion(text);
     setActiveSubject('Other');
     // Clear the address so a refresh does not ask again.
     window.history.replaceState(null, '', window.location.pathname);
-    handleAsk(text, 'Other');
+    handleAsk(text, 'Other', `Teach me ${handoff.topic}`);
   }, [handoff, authLoading, user, showOnboarding]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOnboardingComplete = async () => {
@@ -180,168 +185,78 @@ export default function App() {
   if (showOnboarding) return <OnboardingPage user={user} onComplete={handleOnboardingComplete} />;
   if (showSettings) return <SettingsPage user={user} onBack={() => setShowSettings(false)} />;
 
+  const name = (userProfile?.name || user.displayName || user.email || 'S').trim();
+  const first = name.includes('@') ? '' : name.split(' ')[0];
+  const started = loading || answer || shown;
+
+  // Follow-ups send the last answer along, because the server does not remember earlier messages.
+  const followUp = (label, instruction) =>
+    handleAsk(`${instruction}\n\nThe question was: ${shown}\n\nYour earlier answer:\n${answer.slice(0, 4000)}`, activeSubject, label);
+
+  const testUrl = handoff
+    ? `${SHADOW_PREP_URL}/#/practice?${new URLSearchParams({ cid: handoff.cid, topic: handoff.topic })}`
+    : `${SHADOW_PREP_URL}/#/practice`;
+
+  const newChat = () => {
+    setShown('');
+    setAnswer('');
+    setError('');
+    setQuestion('');
+    setActiveTab('type');
+    setShowHistory(false);
+  };
+
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
-      <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-        <div className="flex items-center gap-2 font-bold text-lg">
-          <span className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center text-sm">🧠</span>
-          StudyAid
-        </div>
-        <nav className="hidden sm:flex items-center gap-2">
-          <button
-            onClick={() => { setShowHistory(false); setShowSettings(false); }}
-            className={`px-4 py-2 rounded-full text-sm font-medium ${!showHistory ? 'bg-white text-black' : 'text-white/60 hover:bg-white/5'}`}
-          >
-            🏠 Home
+    <div className="app">
+      <header className="top">
+        <button className="brand" onClick={newChat} aria-label="New question">
+          <Spark size={22} /> StudyAid
+        </button>
+        <div className="top-actions">
+          <button className={`pill ${showHistory ? 'on' : ''}`} onClick={() => setShowHistory(!showHistory)}>
+            {showHistory ? 'Close' : `Library ${history.length}`}
           </button>
-          <button
-            onClick={() => setShowHistory(true)}
-            className={`px-4 py-2 rounded-full text-sm font-medium ${showHistory ? 'bg-white text-black' : 'text-white/60 hover:bg-white/5'}`}
-          >
-            📚 Library ({history.length})
+          <button className="avatar" onClick={() => setShowSettings(true)} aria-label="Settings">
+            {name.charAt(0).toUpperCase()}
           </button>
-          <button
-            onClick={() => setShowSettings(true)}
-            className="px-4 py-2 rounded-full text-sm font-medium text-white/60 hover:bg-white/5"
-          >
-            ⚙️ Settings
-          </button>
-        </nav>
-        <div className="flex items-center gap-3">
-          {userProfile?.persona && (
-            <span className="text-white/30 text-xs hidden sm:block">{userProfile.persona}</span>
-          )}
-          <button onClick={() => signOut(auth)} className="text-white/40 text-sm hover:text-white transition">
-            Sign out
-          </button>
+          <button className="quiet" onClick={() => signOut(auth)}>Sign out</button>
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center px-4 pt-16 pb-20">
+      <main className="stage">
         {showHistory ? (
-          <div className="w-full max-w-2xl">
-            <h2 className="text-2xl font-bold mb-6">Your Library</h2>
-            {history.length === 0 ? (
-              <p className="text-white/40">No sessions yet — ask your first question!</p>
-            ) : (
-              <div className="flex flex-col gap-4">
-                {history.map((item) => (
-                  <div key={item.id} className="bg-white/5 border border-white/10 rounded-2xl p-5">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-xs bg-white/10 px-2 py-1 rounded-full">{item.subject}</span>
-                      {item.fileUpload && (
-                        <span className="text-xs bg-white/10 px-2 py-1 rounded-full">📎 {item.fileName}</span>
-                      )}
-                      <span className="text-white/30 text-xs">
-                        {item.createdAt?.toDate().toLocaleDateString()}
-                      </span>
-                    </div>
-                    <p className="font-medium mb-3">{item.question}</p>
-                    <div className="text-white/60 text-sm prose prose-invert max-w-none line-clamp-3">
-                      <ReactMarkdown>{item.answer}</ReactMarkdown>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {getWeakTopics().length > 0 && (
-              <div className="mt-8 bg-white/5 border border-white/10 rounded-2xl p-5">
-                <p className="text-white/40 text-xs uppercase tracking-widest mb-3">Detected weak areas</p>
-                <div className="flex flex-wrap gap-2">
-                  {getWeakTopics().map(topic => (
-                    <span key={topic} className="bg-white/10 text-white/70 px-3 py-1 rounded-full text-sm">{topic}</span>
-                  ))}
-                </div>
-                <p className="text-white/30 text-xs mt-3">StudyAid automatically adjusts explanations for these topics.</p>
-              </div>
-            )}
-          </div>
+          <>
+            <h2 className="title">Your library</h2>
+            {history.length === 0 && <p className="muted">Nothing here yet. Ask your first question.</p>}
+            {history.map((item) => (
+              <button
+                key={item.id}
+                className="saved"
+                onClick={() => {
+                  setShown(item.question.startsWith('Teach me "') ? item.question.split('\n')[0] : item.question.split('\n\nThe question was:')[0]);
+                  setAnswer(item.answer);
+                  setError('');
+                  setActiveTab('type');
+                  setShowHistory(false);
+                }}
+              >
+                <span className="muted small">{item.subject} · {item.createdAt?.toDate().toLocaleDateString()}</span>
+                <b>{item.question.split('\n')[0]}</b>
+              </button>
+            ))}
+          </>
         ) : (
           <>
-            <p className="text-white/40 text-sm tracking-widest uppercase mb-4">AI-Powered Study Help</p>
-            <h1 className="text-4xl sm:text-5xl font-extrabold text-center leading-tight mb-6">
-              Ask anything.<br />Get it explained.
-            </h1>
-            <p className="text-white/50 text-center max-w-xl mb-10">
-              Type a question, upload a document, or share an image — get a clear explanation from StudyAid.
-            </p>
-
-            <div className="w-full max-w-2xl">
-              {handoff && (
-                <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-2xl p-4">
-                  <p className="text-white/70 text-sm">
-                    From Shadow Prep: <b className="text-white">{handoff.topic}</b>
-                  </p>
-                  <a
-                    href={`${SHADOW_PREP_URL}/#/practice?${new URLSearchParams({ cid: handoff.cid, topic: handoff.topic })}`}
-                    className="bg-white text-black font-bold px-4 py-2 rounded-full text-sm text-center"
-                  >
-                    Test me again
-                  </a>
-                </div>
-              )}
-
-              {/* Tabs */}
-              <div className="flex items-center gap-2 bg-white/5 rounded-full p-1 w-fit mb-6">
-                <button
-                  onClick={() => setActiveTab('type')}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition ${activeTab === 'type' ? 'bg-white text-black' : 'text-white/60 hover:bg-white/10'}`}
-                >
-                  💬 Type
-                </button>
-                <button
-                  onClick={() => setActiveTab('upload')}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition ${activeTab === 'upload' ? 'bg-white text-black' : 'text-white/60 hover:bg-white/10'}`}
-                >
-                  ⬆️ Upload
-                </button>
-                <button
-                  disabled
-                  title="Coming soon"
-                  className="flex items-center gap-2 text-white/30 px-4 py-2 rounded-full text-sm cursor-not-allowed"
-                >
-                  🔗 URL
-                </button>
+            {handoff && (
+              <div className="banner">
+                <span>From Shadow Prep: <b>{handoff.topic}</b></span>
+                <a className="solid" href={testUrl}>Test me again</a>
               </div>
+            )}
 
-              {/* Subject pills */}
-              <p className="text-white/40 text-xs tracking-widest uppercase mb-3">Subject</p>
-              <div className="flex flex-wrap gap-2 mb-6">
-                {SUBJECTS.map((s) => (
-                  <button
-                    key={s.label}
-                    onClick={() => setActiveSubject(s.label)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition ${activeSubject === s.label ? 'bg-white text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
-                  >
-                    {s.emoji} {s.label}
-                  </button>
-                ))}
-              </div>
-
-              {activeTab === 'type' ? (
-                <>
-                  <textarea
-                    value={question}
-                    onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="e.g. How does photosynthesis work? Explain the quadratic formula step by step."
-                    rows={4}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white placeholder-white/30 resize-none focus:outline-none focus:border-white/30 mb-6"
-                  />
-                  <button
-                    onClick={() => handleAsk()}
-                    disabled={loading || !question.trim()}
-                    className="w-full bg-white text-black font-bold py-4 rounded-2xl flex items-center justify-center gap-2 disabled:bg-white/20 disabled:text-white/40 disabled:cursor-not-allowed hover:bg-white/90 transition"
-                  >
-                    {loading ? 'Thinking…' : <>⚡ Ask StudyAid</>}
-                  </button>
-                  {error && <p className="text-red-400 text-sm mt-4 text-center">{error}</p>}
-                  {answer && (
-                    <div className="mt-8 bg-white/5 border border-white/10 rounded-2xl p-6 text-white/90 leading-relaxed prose prose-invert max-w-none">
-                      <ReactMarkdown>{answer}</ReactMarkdown>
-                    </div>
-                  )}
-                </>
-              ) : (
+            {activeTab === 'upload' ? (
+              <>
+                <button className="quiet back" onClick={() => setActiveTab('type')}>← Back to chat</button>
                 <UploadPage
                   user={user}
                   userProfile={userProfile}
@@ -349,16 +264,88 @@ export default function App() {
                   getWeakTopics={getWeakTopics}
                   onSaveSession={saveSession}
                 />
-              )}
-            </div>
+              </>
+            ) : !started ? (
+              <div className="hello">
+                <Spark size={56} />
+                <h1>Ready when you are{first ? `, ${first}` : ''}</h1>
+                <div className="ideas">
+                  {[
+                    ['💡', 'Explain a topic I find hard', 'Explain this topic simply, with an example: '],
+                    ['🧮', 'Solve a question step by step', 'Solve this step by step: '],
+                  ].map(([icon, label, start]) => (
+                    <button key={label} onClick={() => { setQuestion(start); document.getElementById('ask')?.focus(); }}>
+                      <span>{icon}</span> {label}
+                    </button>
+                  ))}
+                  <button onClick={() => setActiveTab('upload')}><span>📄</span> Summarise my notes</button>
+                </div>
+              </div>
+            ) : (
+              <div className="thread">
+                <div className="me">{shown}</div>
+                {loading && <div className="thinking"><Spark size={22} /> Thinking…</div>}
+                {answer && (
+                  <>
+                    <div className="md"><ReactMarkdown>{answer}</ReactMarkdown></div>
+                    <div className="chips">
+                      <button onClick={() => followUp('Explain it more simply', 'Explain this again in simpler words.')}>Simpler</button>
+                      <button onClick={() => followUp('Give me an example', 'Give one worked example of this.')}>Example</button>
+                      <button onClick={() => followUp('What are the common mistakes?', 'List the common mistakes students make on this.')}>Common mistakes</button>
+                      <a href={testUrl}>Test me on this →</a>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </>
         )}
       </main>
 
-      <footer className="flex items-center justify-between px-6 py-4 text-white/30 text-sm border-t border-white/10">
-        <span>© 2026 StudyAid · Phase 4</span>
-        <div className="flex gap-4"><span>Privacy</span><span>Terms</span></div>
-      </footer>
+      {!showHistory && activeTab === 'type' && (
+        <div className="dock">
+          {error && <p className="error">{error}</p>}
+          <div className="subjects">
+            {SUBJECTS.map((s) => (
+              <button key={s.label} className={activeSubject === s.label ? 'on' : ''} onClick={() => setActiveSubject(s.label)}>
+                {s.emoji} {s.label}
+              </button>
+            ))}
+          </div>
+          <form className="composer" onSubmit={(e) => { e.preventDefault(); if (!loading) handleAsk(); }}>
+            <button type="button" className="round" onClick={() => setActiveTab('upload')} aria-label="Upload a file">+</button>
+            <textarea
+              id="ask"
+              rows={1}
+              value={question}
+              placeholder="Ask StudyAid"
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 640) {
+                  e.preventDefault();
+                  if (!loading) handleAsk();
+                }
+              }}
+            />
+            <button type="submit" className="round send" disabled={loading || !question.trim()} aria-label="Send">↑</button>
+          </form>
+        </div>
+      )}
     </div>
+  );
+}
+
+function Spark({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <linearGradient id="spark" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stopColor="#34d399" />
+          <stop offset="0.5" stopColor="#60a5fa" />
+          <stop offset="1" stopColor="#c084fc" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#spark)" d="M12 1c1 6 5 10 11 11-6 1-10 5-11 11-1-6-5-10-11-11C7 11 11 7 12 1z" />
+    </svg>
   );
 }

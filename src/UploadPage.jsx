@@ -156,7 +156,7 @@ export default function UploadPage({ user, userProfile, activeSubject, getWeakTo
           <>
             <p className="text-4xl mb-4">⬆️</p>
             <p className="font-semibold text-white mb-1">Drop your file here</p>
-            <p className="text-white/40 text-sm">PDF, Word, TXT, or images · Any size</p>
+            <p className="text-white/40 text-sm">PDF, Word, TXT, or images · Up to 4MB</p>
           </>
         )}
       </div>
@@ -212,7 +212,7 @@ export default function UploadPage({ user, userProfile, activeSubject, getWeakTo
       {error && <p className="text-red-400 text-sm mt-4 text-center">{error}</p>}
 
       {answer && (
-        <div className="mt-8 bg-white/5 border border-white/10 rounded-2xl p-6 text-white/90 leading-relaxed prose prose-invert max-w-none">
+        <div className="md mt-8">
           <ReactMarkdown>{answer}</ReactMarkdown>
         </div>
       )}
