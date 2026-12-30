@@ -1,8 +1,8 @@
 import { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 
-// Backend address. Set VITE_API_URL in Vercel to change it.
-const API_URL = (import.meta.env.VITE_API_URL || 'https://studyaid-backend.onrender.com').replace(/\/+$/, '');
+// The AI server now runs on this same site, under /api.
+const API_URL = '';
 
 const ACCEPTED_TYPES = [
   'application/pdf',
@@ -28,7 +28,8 @@ const FILE_TYPE_LABELS = {
   'image/gif': 'Image',
 };
 
-const LARGE_FILE_THRESHOLD = 5 * 1024 * 1024; // 5MB
+const MAX_FILE = 4 * 1024 * 1024; // Vercel accepts requests up to about 4.5MB
+const LARGE_FILE_THRESHOLD = 2 * 1024 * 1024;
 
 export default function UploadPage({ user, userProfile, activeSubject, getWeakTopics, onSaveSession }) {
   const [file, setFile] = useState(null);
@@ -48,6 +49,12 @@ export default function UploadPage({ user, userProfile, activeSubject, getWeakTo
 
     if (!ACCEPTED_TYPES.includes(selectedFile.type)) {
       setError('Unsupported file type. Please upload a PDF, Word document, text file, or image.');
+      return;
+    }
+
+    if (selectedFile.size > MAX_FILE) {
+      setFile(null);
+      setError('That file is over 4MB. Please upload a smaller one.');
       return;
     }
 

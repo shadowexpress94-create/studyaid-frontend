@@ -9,8 +9,8 @@ import SettingsPage from './SettingsPage';
 import UploadPage from './UploadPage';
 import ReactMarkdown from 'react-markdown';
 
-// Backend address. Set VITE_API_URL in Vercel to change it.
-const API_URL = (import.meta.env.VITE_API_URL || 'https://studyaid-backend.onrender.com').replace(/\/+$/, '');
+// The AI server now runs on this same site, under /api.
+const API_URL = '';
 
 const SUBJECTS = [
   { label: 'Sciences', emoji: '🧪' },
